@@ -340,3 +340,6 @@ function escapeXml(value) {
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&apos;");
 }
+
+
+window.cloudWorkspace={read(){return structuredClone(state)},load(saved){state=normalizeState(saved);syncFormFromState();renderDiagram();persistState()}};
