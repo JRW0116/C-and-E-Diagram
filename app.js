@@ -136,6 +136,7 @@ function handleInput(event) {
 function addCauseRow(sectionName) {
   state.sections[sectionName].causes.push({ cause: "", subcause: "" });
   renderCauseRows(sectionName);
+  window.dispatchEvent(new CustomEvent("worksheet-change"));
 }
 
 function removeCauseRow(sectionName, index) {
@@ -150,8 +151,8 @@ function removeCauseRow(sectionName, index) {
 }
 
 function persistState() {
-  localStorage.setItem(storageKey, JSON.stringify(state));
-  flashStatus("Saved locally");
+  window.dispatchEvent(new CustomEvent("worksheet-change"));
+  flashStatus("Recording response");
 }
 
 function exportState() {
@@ -196,18 +197,7 @@ function resetState() {
   persistState();
 }
 
-function loadState() {
-  const raw = localStorage.getItem(storageKey);
-  if (!raw) {
-    return structuredClone(defaultState);
-  }
-
-  try {
-    return normalizeState(JSON.parse(raw));
-  } catch {
-    return structuredClone(defaultState);
-  }
-}
+function loadState() { return structuredClone(defaultState); }
 
 function normalizeState(source) {
   const next = structuredClone(defaultState);
@@ -243,6 +233,7 @@ function flashStatus(text) {
 }
 
 function renderDiagram() {
+  window.dispatchEvent(new CustomEvent("worksheet-change"));
   const topLeft = ["Equipment", "Process", "People"];
   const bottomLeft = ["Materials", "Environment", "Management"];
 
@@ -340,3 +331,6 @@ function escapeXml(value) {
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&apos;");
 }
+
+
+window.cloudWorkspace={read(){return structuredClone(state)},load(saved){state=normalizeState(saved);syncFormFromState();renderDiagram();persistState()}};
