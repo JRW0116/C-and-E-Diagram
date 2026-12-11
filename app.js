@@ -35,6 +35,7 @@ const importInput = document.querySelector("#importInput");
 const resetButton = document.querySelector("#resetButton");
 const printButton = document.querySelector("#printButton");
 
+const diagramFont = 'Arial, sans-serif';
 let state = loadState();
 
 buildSections();
@@ -242,94 +243,81 @@ function flashStatus(text) {
   window.setTimeout(() => chip.remove(), 2200);
 }
 
-function renderDiagram() {
-  const topLeft = ["Equipment", "Process", "People"];
-  const bottomLeft = ["Materials", "Environment", "Management"];
+// Use the same font for measurement and SVG text so wrapping stays inside each card.
 
-  diagramCanvas.innerHTML = `
-    <svg viewBox="0 0 1200 760" role="img" aria-label="Cause and effect fishbone diagram preview">
-      <defs>
-        <linearGradient id="cardFill" x1="0%" x2="100%" y1="0%" y2="100%">
-          <stop offset="0%" stop-color="#fffdf8"></stop>
-          <stop offset="100%" stop-color="#f7efe2"></stop>
-        </linearGradient>
-      </defs>
-
-      <line x1="120" y1="380" x2="905" y2="380" stroke="#355d4f" stroke-width="6" stroke-linecap="round"></line>
-      <polygon points="905,350 1035,380 905,410" fill="#355d4f"></polygon>
-      <rect x="1035" y="310" width="125" height="140" rx="22" fill="#d7662b"></rect>
-      <text x="1097" y="350" text-anchor="middle" fill="#fff8f0" font-size="20" font-family="Space Grotesk, sans-serif">Effect</text>
-      <text x="1097" y="390" text-anchor="middle" fill="#fffefb" font-size="18" font-family="Outfit, sans-serif">${escapeXml(state.effect || "Describe the problem")}</text>
-      <text x="1097" y="420" text-anchor="middle" fill="#fff5ee" font-size="13" font-family="Outfit, sans-serif">${escapeXml(state.analysisDate || "")}</text>
-
-      ${renderBranchGroup(topLeft, true)}
-      ${renderBranchGroup(bottomLeft, false)}
-    </svg>
-  `;
-}
-
-function renderBranchGroup(names, isTop) {
-  const startX = 230;
-  const gap = 210;
-  const branchLength = 140;
-  const anchorY = 380;
-  const sign = isTop ? -1 : 1;
-
-  return names
-    .map((name, index) => {
-      const x = startX + gap * index;
-      const y = anchorY + sign * 14;
-      const branchEndX = x + 95;
-      const branchEndY = anchorY + sign * branchLength;
-      const boxX = x - 100;
-      const boxY = isTop ? branchEndY - 170 : branchEndY + 16;
-      const content = getSectionLines(name);
-      const textStartY = boxY + 56;
-
-      return `
-        <line x1="${x}" y1="${y}" x2="${branchEndX}" y2="${branchEndY}" stroke="#5e8b7e" stroke-width="4" stroke-linecap="round"></line>
-        <rect x="${boxX}" y="${boxY}" width="220" height="154" rx="22" fill="url(#cardFill)" stroke="#d7c7b0"></rect>
-        <text x="${boxX + 18}" y="${boxY + 32}" fill="#9e3d14" font-size="14" font-family="Outfit, sans-serif" letter-spacing="2">SECTION</text>
-        <text x="${boxX + 18}" y="${boxY + 52}" fill="#1c2b24" font-size="20" font-family="Space Grotesk, sans-serif">${escapeXml(name)}</text>
-        ${content
-          .map(
-            (line, lineIndex) => `
-              <text x="${boxX + 18}" y="${textStartY + lineIndex * 18}" fill="#44524b" font-size="14" font-family="Outfit, sans-serif">${escapeXml(line)}</text>`,
-          )
-          .join("")}
-      `;
-    })
-    .join("");
-}
-
-function getSectionLines(name) {
-  const section = state.sections[name];
-  const lines = [];
-
-  if (section.notes.trim()) {
-    lines.push(trimLine(section.notes.trim(), 28));
-  }
-
-  section.causes.forEach((item) => {
-    const cause = item.cause.trim();
-    const subcause = item.subcause.trim();
-    if (!cause && !subcause) {
-      return;
+function wrapDiagramText(value, maxWidth = 244) {
+  const context = document.createElement('canvas').getContext('2d');
+  context.font = '16px Arial';
+  const paragraphs = String(value).split(/\r?\n/);
+  return paragraphs.flatMap(paragraph => {
+    const words = paragraph.trim().split(/\s+/).filter(Boolean);
+    const lines = []; let line = '';
+    for (const word of words) {
+      if (context.measureText((line ? line + ' ' : '') + word).width <= maxWidth) {
+        line = (line ? line + ' ' : '') + word; continue;
+      }
+      if (line) { lines.push(line); line = ''; }
+      for (const character of word) {
+        if (line && context.measureText(line + character).width > maxWidth) {
+          lines.push(line); line = '';
+        }
+        line += character;
+      }
     }
-
-    const label = subcause ? `${cause} - ${subcause}` : cause || subcause;
-    lines.push(trimLine(label, 28));
+    if (line) lines.push(line);
+    return lines.length ? lines : [''];
   });
-
-  if (lines.length === 0) {
-    lines.push("Add causes here");
-  }
-
-  return lines.slice(0, 5);
 }
-
-function trimLine(text, max) {
-  return text.length > max ? `${text.slice(0, max - 3)}...` : text;
+function sectionContent(name) {
+  const section = state.sections[name]; const blocks = [];
+  if (section.notes.trim()) blocks.push({label:'Context',text:section.notes.trim()});
+  section.causes.forEach((item,index) => {
+    if (item.cause.trim()) blocks.push({label:'Cause ' + (index + 1),text:item.cause.trim()});
+    if (item.subcause.trim()) blocks.push({label:'Subcause ' + (index + 1),text:item.subcause.trim()});
+  });
+  if (!blocks.length) blocks.push({label:'',text:'Add causes here'});
+  return blocks.map(block => ({...block,lines:wrapDiagramText((block.label ? block.label + ': ' : '') + block.text)}));
+}
+function contentHeight(blocks) { return blocks.reduce((height,block) => height + block.lines.length * 23 + 12, 0); }
+function renderDiagram() {
+  const top = ['Equipment','Process','People'];
+  const bottom = ['Materials','Environment','Management'];
+  const content = Object.fromEntries(sectionNames.map(name => [name,sectionContent(name)]));
+  const rowHeight = names => Math.max(160,...names.map(name => 88 + contentHeight(content[name])));
+  const topHeight = rowHeight(top), bottomHeight = rowHeight(bottom);
+  const effectLines = wrapDiagramText(state.effect || 'Describe the problem',220);
+  const effectHeight = Math.max(150,94 + effectLines.length * 23);
+  const clearance = Math.max(90,Math.ceil(effectHeight / 2) + 20);
+  const spine = 30 + topHeight + clearance;
+  const bottomY = spine + clearance;
+  const totalHeight = bottomY + bottomHeight + 30;
+  const cards = (names,y,height,isTop) => names.map((name,index) => {
+    const x = 30 + index * 316;
+    let textY = y + 88;
+    const texts = content[name].map(block => {
+      const markup = block.lines.map(line => {
+        const result = `<text x="${x+18}" y="${textY}" font-size="16" fill="#263e30">${escapeXml(line)}</text>`;
+        textY += 23; return result;
+      }).join(''); textY += 12; return markup;
+    }).join('');
+    return `<g class="diagram-category" data-category="${name}">
+      <path d="M ${x+140} ${isTop?y+height:y} L ${x+220} ${spine}" stroke="#5e8b7e" stroke-width="3" fill="none"/>
+      <rect class="diagram-category-box" x="${x}" y="${y}" width="280" height="${height}" rx="16" fill="#f4faf5" stroke="#9fb9a7"/>
+      <text x="${x+18}" y="${y+27}" font-size="12" letter-spacing="2" fill="#467454">CATEGORY</text>
+      <text class="diagram-category-title" x="${x+18}" y="${y+55}" font-size="22" font-weight="bold" fill="#163d24">${name}</text>
+      ${texts}</g>`;
+  }).join('');
+  const effectY = spine-effectHeight/2;
+  diagramCanvas.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1340 ${totalHeight}" role="img" aria-labelledby="fishbone-title" style="font-family:${diagramFont}">
+    <title id="fishbone-title">Cause and effect diagram: ${escapeXml(state.effect || 'Describe the problem')}</title>
+    <path d="M 30 ${spine} H 1060" stroke="#355d4f" stroke-width="5"/>
+    <polygon points="1040,${spine-14} 1070,${spine} 1040,${spine+14}" fill="#355d4f"/>
+    ${cards(top,30,topHeight,true)}${cards(bottom,bottomY,bottomHeight,false)}
+    <g class="diagram-effect"><rect x="1070" y="${effectY}" width="250" height="${effectHeight}" rx="16" fill="#163d24"/>
+    <text x="1088" y="${effectY+30}" font-size="15" font-weight="bold" fill="#98efa9">EFFECT</text>
+    ${effectLines.map((line,index)=>`<text x="1088" y="${effectY+63+index*23}" font-size="16" fill="#fff">${escapeXml(line)}</text>`).join('')}
+    <text x="1088" y="${effectY+effectHeight-18}" font-size="13" fill="#c5dfcc">${escapeXml(state.analysisDate)}</text></g>
+  </svg>`;
 }
 
 function escapeXml(value) {

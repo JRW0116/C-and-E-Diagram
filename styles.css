@@ -348,3 +348,11 @@ nav a.active,.tabs button.active,.tab.active{border-color:var(--qip-mint)}
 .summary>*,.metrics>*,.stats>*{border-radius:0;box-shadow:none;border-top:4px solid var(--qip-mint)}
 footer,.site-footer{border-top:1px solid var(--qip-black)}
 @media(max-width:700px){.app-header,.site-header,body>header,.hero{border-bottom-width:6px}}
+
+/* Keep diagram labels readable instead of shrinking them into the sidebar. */
+.layout>*,.preview-panel{min-width:0}
+.diagram-frame{min-height:0;overflow:auto;padding:16px;background:#fff}
+.diagram-canvas{height:auto}
+.diagram-canvas svg{width:100%;min-width:1100px;height:auto;display:block}
+.diagram-scroll-note{font-size:.9rem;color:#526358;margin:0 0 12px;line-height:1.5}
+@media print{.diagram-frame{overflow:visible;padding:0}.diagram-canvas svg{min-width:0;width:100%}.diagram-scroll-note{display:none}}
