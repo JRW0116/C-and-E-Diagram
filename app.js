@@ -15,7 +15,7 @@ const defaultState = {
       name,
       {
         notes: "",
-        causes: Array.from({ length: 3 }, () => ({ cause: "", subcause: "" })),
+        causes: Array.from({ length: 3 }, () => ({ cause: "", subcauses: [""] })),
       },
     ]),
   ),
@@ -83,19 +83,46 @@ function renderCauseRows(sectionName, listElement) {
     const fragment = causeRowTemplate.content.cloneNode(true);
     const row = fragment.querySelector(".cause-row");
     const causeField = fragment.querySelector(".cause-text");
-    const subcauseField = fragment.querySelector(".subcause-text");
+    const subcauseList = fragment.querySelector(".subcause-list");
+    const addSubcause = fragment.querySelector(".add-subcause");
     const removeButton = fragment.querySelector(".remove-cause");
 
     row.dataset.section = sectionName;
     row.dataset.index = String(index);
     causeField.value = item.cause;
-    subcauseField.value = item.subcause;
+
     causeField.dataset.section = sectionName;
     causeField.dataset.index = String(index);
     causeField.dataset.field = "cause";
-    subcauseField.dataset.section = sectionName;
-    subcauseField.dataset.index = String(index);
-    subcauseField.dataset.field = "subcause";
+    item.subcauses.forEach((detail, detailIndex) => {
+      const detailRow = document.createElement('div');
+      detailRow.className = 'subcause-row';
+      const label = document.createElement('label');
+      label.className = 'field';
+      const caption = document.createElement('span');
+      caption.textContent = 'Sub-cause / detail ' + (detailIndex + 1);
+      const input = document.createElement('input');
+      input.type = 'text'; input.className = 'subcause-text';
+      input.placeholder = 'Add supporting detail'; input.value = detail;
+      input.dataset.section = sectionName; input.dataset.index = String(index);
+      input.dataset.detailIndex = String(detailIndex); input.dataset.field = 'subcauses';
+      label.append(caption,input);
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.className = 'button button-inline remove-subcause';
+      remove.textContent = 'Remove detail';
+      remove.setAttribute('aria-label','Remove detail ' + (detailIndex + 1) + ' from cause ' + (index + 1) + ' in ' + sectionName);
+      remove.onclick = () => {
+        if (item.subcauses.length === 1) item.subcauses[0] = '';
+        else item.subcauses.splice(detailIndex,1);
+        renderCauseRows(sectionName); renderDiagram();
+      };
+      detailRow.append(label,remove); subcauseList.append(detailRow);
+    });
+    addSubcause.onclick = () => {
+      item.subcauses.push(''); renderCauseRows(sectionName); renderDiagram();
+      const inputs = sectionsContainer.querySelectorAll(`[data-section="${sectionName}"] .cause-row[data-index="${index}"] .subcause-text`);
+      inputs[inputs.length - 1].focus();
+    };
 
     removeButton.addEventListener("click", () => removeCauseRow(sectionName, index));
     card.appendChild(fragment);
@@ -129,19 +156,21 @@ function handleInput(event) {
   }
 
   if (target.dataset.section && target.dataset.index && target.dataset.field) {
-    state.sections[target.dataset.section].causes[Number(target.dataset.index)][target.dataset.field] = target.value;
+    const item = state.sections[target.dataset.section].causes[Number(target.dataset.index)];
+    if (target.dataset.field === 'subcauses') item.subcauses[Number(target.dataset.detailIndex)] = target.value;
+    else item.cause = target.value;
     renderDiagram();
   }
 }
 
 function addCauseRow(sectionName) {
-  state.sections[sectionName].causes.push({ cause: "", subcause: "" });
+  state.sections[sectionName].causes.push({ cause: "", subcauses: [""] });
   renderCauseRows(sectionName);
 }
 
 function removeCauseRow(sectionName, index) {
   if (state.sections[sectionName].causes.length === 1) {
-    state.sections[sectionName].causes[0] = { cause: "", subcause: "" };
+    state.sections[sectionName].causes[0] = { cause: "", subcauses: [""] };
   } else {
     state.sections[sectionName].causes.splice(index, 1);
   }
@@ -220,8 +249,10 @@ function normalizeState(source) {
     const causes = source?.sections?.[name]?.causes;
     if (Array.isArray(causes) && causes.length > 0) {
       next.sections[name].causes = causes.map((item) => ({
-        cause: item?.cause || "",
-        subcause: item?.subcause || "",
+        cause: typeof item?.cause === 'string' ? item.cause : '',
+        subcauses: Array.isArray(item?.subcauses) && item.subcauses.length
+          ? item.subcauses.map(value => typeof value === 'string' ? value : '')
+          : [typeof item?.subcause === 'string' ? item.subcause : ''],
       }));
     }
   });
@@ -273,7 +304,9 @@ function sectionContent(name) {
   if (section.notes.trim()) blocks.push({label:'Context',text:section.notes.trim()});
   section.causes.forEach((item,index) => {
     if (item.cause.trim()) blocks.push({label:'Cause ' + (index + 1),text:item.cause.trim()});
-    if (item.subcause.trim()) blocks.push({label:'Subcause ' + (index + 1),text:item.subcause.trim()});
+    item.subcauses.forEach((detail, detailIndex) => {
+      if (detail.trim()) blocks.push({label:'Detail ' + (index + 1) + '.' + (detailIndex + 1),text:detail.trim()});
+    });
   });
   if (!blocks.length) blocks.push({label:'',text:'Add causes here'});
   return blocks.map(block => ({...block,lines:wrapDiagramText((block.label ? block.label + ': ' : '') + block.text)}));
